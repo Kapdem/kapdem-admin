@@ -76,3 +76,56 @@ export const getViewStats = async (period = "all") => {
   );
   return response;
 };
+
+// Günlük + yazı bazlı okunma raporu. from/to: "YYYY-MM-DD" (Türkiye saati, ikisi de dahil).
+// Başarısızlıkta fırlatmaz, { success: false, message } döndürür (üretimde server action'dan
+// fırlatılan hata mesajı istemciye ulaşmıyor).
+export const getViewReport = async ({ from, to, postId } = {}) => {
+  const params = new URLSearchParams();
+  if (from) params.set("from", from);
+  if (to) params.set("to", to);
+  if (postId) params.set("postId", postId);
+  const qs = params.toString();
+  try {
+    const response = await fetchInstance(
+      `/admin/analytics/view-report${qs ? `?${qs}` : ""}`,
+    );
+    if (!response || !Array.isArray(response.daily)) {
+      return {
+        success: false,
+        message:
+          (Array.isArray(response?.message)
+            ? response.message.join(" ")
+            : response?.message) || "Okunma raporu alınamadı",
+      };
+    }
+    return response;
+  } catch (error) {
+    return {
+      success: false,
+      message: error?.message || "Okunma raporu alınamadı",
+    };
+  }
+};
+
+// Birden çok aboneyi kalıcı olarak siler. Fırlatmaz: { success, deletedCount, message }.
+export const bulkDeleteNewsletters = async (ids) => {
+  if (!Array.isArray(ids) || ids.length === 0) {
+    return { success: false, message: "Silinecek abone seçilmedi" };
+  }
+  try {
+    const response = await fetchInstance(`/newsletter/bulk-delete`, {
+      method: "POST",
+      body: JSON.stringify({ ids }),
+    });
+    if (response?.success && typeof response.deletedCount === "number") {
+      return { success: true, deletedCount: response.deletedCount };
+    }
+    const msg = Array.isArray(response?.message)
+      ? response.message.join(" ")
+      : response?.message;
+    return { success: false, message: msg || "Aboneler silinemedi" };
+  } catch (error) {
+    return { success: false, message: error?.message || "Aboneler silinemedi" };
+  }
+};

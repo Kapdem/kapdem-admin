@@ -130,6 +130,9 @@ export default function PostViewsTable({
               <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">
                 Yayın Tarihi
               </th>
+              <th className="text-right py-3 px-4 text-sm font-semibold text-gray-700">
+                Döküm
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -190,12 +193,21 @@ export default function PostViewsTable({
                       })
                     : "-"}
                 </td>
+                <td className="py-4 px-4 text-right">
+                  <Link
+                    href={`/paper/view-stats?postId=${post._id}`}
+                    className="px-2.5 py-1 text-xs rounded-md border border-blue-200 text-blue-700 hover:bg-blue-50 whitespace-nowrap"
+                    title="Bu yazının günlük okunma dökümü (son 30 gün)"
+                  >
+                    Günlük
+                  </Link>
+                </td>
               </tr>
             ))}
             {filteredPosts.length === 0 && (
               <tr>
                 <td
-                  colSpan={4}
+                  colSpan={5}
                   className="py-8 text-center text-gray-500 text-sm"
                 >
                   {query

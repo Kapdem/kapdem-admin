@@ -16,8 +16,9 @@ import {
   GridApi,
   GridReadyEvent,
   FilterChangedEvent,
+  RowSelectionOptions,
 } from "ag-grid-community";
-import { deleteMail } from "@/lib/editors/data";
+import { bulkDeleteMails, deleteMail } from "@/lib/editors/data";
 import { toast } from "react-toastify";
 import Swal from "sweetalert2";
 
@@ -45,6 +46,9 @@ export default function AgGridMails({ mails }: AgGridMailsProps) {
   const [rowCount, setRowCount] = useState<number>(0);
   const [selectedMail, setSelectedMail] = useState<Mail | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [selectedCount, setSelectedCount] = useState(0);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+  const [quickFilter, setQuickFilter] = useState("");
 
   useEffect(() => {
     if (Array.isArray(mails)) {
@@ -80,6 +84,70 @@ export default function AgGridMails({ mails }: AgGridMailsProps) {
       setDeletingId(null);
     }
   }, []);
+
+  // Toplu silme (spam temizliği): seçili satırları tek istekte siler.
+  const handleBulkDelete = useCallback(async () => {
+    const api = gridRef.current?.api;
+    if (!api) return;
+    const selected = api.getSelectedRows() as Mail[];
+    const ids = selected.map((m) => m._id).filter(Boolean);
+    if (ids.length === 0) return;
+
+    const result = await Swal.fire({
+      title: `${ids.length} mail silinsin mi?`,
+      text: "Seçili maillerin tamamı kalıcı olarak silinecek. Bu işlem geri alınamaz.",
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonColor: "#d33",
+      cancelButtonColor: "#3085d6",
+      confirmButtonText: `Evet, ${ids.length} maili sil`,
+      cancelButtonText: "Vazgeç",
+    });
+    if (!result.isConfirmed) return;
+
+    setBulkDeleting(true);
+    let deleted = 0;
+    const doneIds = new Set<string>();
+    try {
+      // Çok büyük seçimlerde istekleri 1000'lik parçalara böl.
+      for (let i = 0; i < ids.length; i += 1000) {
+        const chunk = ids.slice(i, i + 1000);
+        const res = await bulkDeleteMails(chunk);
+        if (!res?.success) {
+          throw new Error(res?.message || "Mailler silinemedi");
+        }
+        deleted += res.deletedCount ?? 0;
+        chunk.forEach((id) => doneIds.add(id));
+      }
+      toast.success(`${deleted} mail silindi`);
+    } catch (error: any) {
+      toast.error(
+        (deleted > 0 ? `${deleted} mail silindi, kalanlar silinemedi: ` : "") +
+          (error?.message || "Mailler silinemedi"),
+      );
+    } finally {
+      if (doneIds.size > 0) {
+        setRowData((prev) => prev.filter((m) => !doneIds.has(m._id)));
+        setSelectedMail((prev) =>
+          prev && doneIds.has(prev._id) ? null : prev,
+        );
+      }
+      api.deselectAll();
+      setBulkDeleting(false);
+    }
+  }, []);
+
+  const rowSelection = useMemo<RowSelectionOptions<Mail>>(
+    () => ({
+      mode: "multiRow",
+      checkboxes: true,
+      headerCheckbox: true,
+      // Başlıktaki kutu, filtreye/aramaya uyan TÜM sayfalardaki kayıtları seçer.
+      selectAll: "filtered",
+      enableClickSelection: false,
+    }),
+    [],
+  );
 
   const columnDefs = useMemo<ColDef<Mail>[]>(
     () => [
@@ -183,7 +251,7 @@ export default function AgGridMails({ mails }: AgGridMailsProps) {
         ),
       },
     ],
-    []
+    [],
   );
 
   const defaultColDef = useMemo(
@@ -201,7 +269,7 @@ export default function AgGridMails({ mails }: AgGridMailsProps) {
       autoHeight: false,
       headerClass: "ag-header-cell-custom",
     }),
-    []
+    [],
   );
 
   const onGridReady = useCallback(
@@ -210,7 +278,7 @@ export default function AgGridMails({ mails }: AgGridMailsProps) {
       params.api.sizeColumnsToFit();
       setRowCount(params.api.getDisplayedRowCount());
     },
-    [rowData]
+    [rowData],
   );
 
   const onFilterChanged = useCallback(
@@ -219,7 +287,7 @@ export default function AgGridMails({ mails }: AgGridMailsProps) {
         setRowCount(gridApi.getDisplayedRowCount());
       }
     },
-    [gridApi]
+    [gridApi],
   );
 
   useEffect(() => {
@@ -246,21 +314,51 @@ export default function AgGridMails({ mails }: AgGridMailsProps) {
 
   return (
     <>
-      <div className="flex justify-between items-center mb-4">
-        <div className="text-sm text-gray-600 bg-gray-50 px-3 py-1.5 rounded-md border border-gray-200 flex items-center">
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            className="h-4 w-4 text-gray-500 mr-2"
-            viewBox="0 0 20 20"
-            fill="currentColor"
-          >
-            <path
-              fillRule="evenodd"
-              d="M3 5a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zM3 10a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zM3 15a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1z"
-              clipRule="evenodd"
-            />
-          </svg>
-          <span>{rowCount} kayıt gösteriliyor</span>
+      <div className="flex flex-wrap justify-between items-center gap-3 mb-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <input
+            type="search"
+            value={quickFilter}
+            onChange={(e) => setQuickFilter(e.target.value)}
+            placeholder="Ara: ad, e-posta, konu, mesaj..."
+            className="w-72 max-w-full px-3 py-1.5 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-300"
+          />
+          <div className="text-sm text-gray-600 bg-gray-50 px-3 py-1.5 rounded-md border border-gray-200 flex items-center">
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              className="h-4 w-4 text-gray-500 mr-2"
+              viewBox="0 0 20 20"
+              fill="currentColor"
+            >
+              <path
+                fillRule="evenodd"
+                d="M3 5a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zM3 10a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zM3 15a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1z"
+                clipRule="evenodd"
+              />
+            </svg>
+            <span>{rowCount} kayıt gösteriliyor</span>
+          </div>
+          {selectedCount > 0 && (
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-medium text-gray-700">
+                {selectedCount} seçili
+              </span>
+              <button
+                onClick={handleBulkDelete}
+                disabled={bulkDeleting}
+                className="px-3 py-1.5 bg-red-600 text-white rounded-md hover:bg-red-700 text-sm font-medium disabled:opacity-60 disabled:cursor-not-allowed"
+              >
+                {bulkDeleting ? "Siliniyor..." : "Seçilenleri Sil"}
+              </button>
+              <button
+                onClick={() => gridRef.current?.api.deselectAll()}
+                disabled={bulkDeleting}
+                className="px-3 py-1.5 bg-gray-100 text-gray-700 rounded-md hover:bg-gray-200 text-sm disabled:opacity-60"
+              >
+                Seçimi temizle
+              </button>
+            </div>
+          )}
         </div>
         <button
           onClick={onExportCSV}
@@ -294,7 +392,12 @@ export default function AgGridMails({ mails }: AgGridMailsProps) {
           onFilterChanged={onFilterChanged}
           onModelUpdated={(e) => setRowCount(e.api.getDisplayedRowCount())}
           animateRows={true}
-          rowSelection="multiple"
+          rowSelection={rowSelection}
+          onSelectionChanged={(e) =>
+            setSelectedCount(e.api.getSelectedRows().length)
+          }
+          quickFilterText={quickFilter}
+          getRowId={(params) => params.data._id}
           suppressCellFocus={true}
           enableCellTextSelection={true}
           overlayNoRowsTemplate="<div class='p-4 text-gray-500 flex flex-col items-center'><svg xmlns='http://www.w3.org/2000/svg' class='h-10 w-10 mb-2' fill='none' viewBox='0 0 24 24' stroke='currentColor'><path stroke-linecap='round' stroke-linejoin='round' stroke-width='1' d='M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z' /></svg><span>Gösterilecek kayıt bulunamadı</span></div>"
@@ -390,7 +493,7 @@ export default function AgGridMails({ mails }: AgGridMailsProps) {
                   href={`mailto:${
                     selectedMail.email
                   }?subject=${encodeURIComponent(
-                    "Re: " + (selectedMail.subject || "")
+                    "Re: " + (selectedMail.subject || ""),
                   )}`}
                   className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 text-sm"
                 >

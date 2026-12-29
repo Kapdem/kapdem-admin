@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from "react";
 import { toast } from "react-toastify";
 import { addPost } from "@/lib/admin/action";
+import { getApiError } from "@/utils/apiResult";
 import { Formik, Form, Field, ErrorMessage } from "formik";
 import * as Yup from "yup";
 import { Save } from "lucide-react";
@@ -155,12 +156,13 @@ export default function AddPaper({ initialData, isLoading }: Props) {
     };
     try {
       const res = await addPost(paperData);
+      const apiError = getApiError(res, "Kayıt sırasında hata oluştu");
 
-      if (res) {
+      if (!apiError) {
         toast.success("Yazı başarıyla eklendi!");
         router.push(`/paper/${res.id || res._id}`);
       } else {
-        toast.error("Kayıt sırasında hata oluştu");
+        toast.error(apiError);
       }
     } catch (err) {
       toast.error("Kayıt sırasında hata oluştu");

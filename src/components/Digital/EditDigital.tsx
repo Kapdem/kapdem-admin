@@ -1,5 +1,6 @@
 "use client";
 import { updatePost } from "@/lib/posts/action";
+import { getApiError } from "@/utils/apiResult";
 import React, { useState } from "react";
 import { Formik, Form, Field, ErrorMessage } from "formik";
 import * as Yup from "yup";
@@ -84,15 +85,17 @@ export default function EditDigital({ post }: Props) {
 
   const handleSubmit = async (values: any, { setSubmitting }: any) => {
     const { _id, publishedAt, author, stats, preview, ...rest } = post;
-    let coverImageToSend = rest.coverImage;
-
-    if (values.coverImage && typeof values.coverImage !== "string") {
-      coverImageToSend = "";
-    } else if (typeof values.coverImage === "string") {
-      coverImageToSend = values.coverImage;
-    } else {
-      coverImageToSend = post.coverImage || "";
-    }
+    // Yeni dosya seçildiyse updatePost onu featuredImage olarak S3'e yükler.
+    // Seçilmediyse mevcut kapak aynen gönderilir. Eskiden yeni dosyada coverImage ""
+    // gidiyordu: görsel yüklenmiyor, backend eski kapağı siliyordu.
+    const newCoverFile =
+      values.coverImage && typeof values.coverImage !== "string"
+        ? values.coverImage
+        : null;
+    const coverImageToSend =
+      typeof values.coverImage === "string" && values.coverImage
+        ? values.coverImage
+        : post.coverImage || undefined;
 
     const slugTr = generateSlug(values.titleTr, false);
     const slugEn = generateSlug(values.titleEn, true);
@@ -114,14 +117,28 @@ export default function EditDigital({ post }: Props) {
       link: values.link,
       accessTier: values.accessTier,
       coverImage: coverImageToSend,
+      ...(newCoverFile && { featuredImage: newCoverFile }),
       categories: values.categories,
     };
 
-    const res = await updatePost(post._id, data);
-
-    setSubmitting(false);
-    toast.success("Dijital içerik başarıyla güncellendi.");
-    router.push("/digital");
+    try {
+      const res = await updatePost(post._id, data);
+      const apiError = getApiError(
+        res,
+        "Dijital içerik kaydedilemedi. Lütfen tekrar deneyin.",
+      );
+      if (apiError) {
+        toast.error(apiError);
+        return;
+      }
+      toast.success("Dijital içerik başarıyla güncellendi.");
+      router.push("/digital");
+    } catch (err) {
+      console.error("Dijital içerik güncellenemedi:", err);
+      toast.error("Dijital içerik kaydedilemedi. Lütfen tekrar deneyin.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (

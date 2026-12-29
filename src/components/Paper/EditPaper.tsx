@@ -5,6 +5,7 @@ import { ImageUp, Save, X, Music, Upload } from "lucide-react";
 import { toast } from "react-toastify";
 import "../../styles/ckeditor.css";
 import { updatePost } from "@/lib/posts/action";
+import { getApiError } from "@/utils/apiResult";
 import Image from "next/image";
 import ContentEditor from "@/components/Paper/ContentEditor";
 import { getCategoriesList } from "@/lib/admin/data";
@@ -276,6 +277,11 @@ export default function EditPaper({
     try {
       if (data?._id) {
         const response = await updatePost(data._id, paperData);
+        const apiError = getApiError(
+          response,
+          "Yazı kaydedilemedi. Lütfen tekrar deneyin.",
+        );
+        if (apiError) throw new Error(apiError);
 
         toast.update(toastId, {
           render: "Yazı başarıyla güncellendi!",

@@ -2,7 +2,7 @@ import { getPostById } from "@/lib/posts/data";
 import React from "react";
 import { format } from "date-fns";
 import { tr } from "date-fns/locale";
-import { Edit } from "lucide-react";
+import { BarChart3, Edit } from "lucide-react";
 import Link from "next/link";
 import Image from "next/image";
 
@@ -74,6 +74,13 @@ export default async function PaperDetailPage({ params }: Props) {
               >
                 <Edit size={16} />
                 Düzenle
+              </Link>
+              <Link
+                href={`/paper/view-stats?postId=${paper._id}`}
+                className="px-4 py-2 border border-blue-600 text-blue-700 rounded hover:bg-blue-50 transition flex items-center gap-2"
+              >
+                <BarChart3 size={16} />
+                Okunma istatistiği
               </Link>
             </div>
           </div>

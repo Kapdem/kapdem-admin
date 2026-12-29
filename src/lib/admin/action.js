@@ -1,6 +1,7 @@
 "use server";
 
 import { fetchInstance } from "@/utils/fetch";
+import { getApiError } from "@/utils/apiResult";
 
 import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
@@ -197,6 +198,12 @@ export const addPost = async (paperData) => {
     },
     body: JSON.stringify(sendData),
   });
+  // Başarısızlıkta fırlatmak yerine mesajlı nesne döner (üretimde fırlatılan mesaj istemciye ulaşmıyor)
+  const error = getApiError(response, "Yazı kaydedilemedi. Lütfen tekrar deneyin.");
+  if (error) {
+    console.error("addPost başarısız:", error);
+    return { success: false, message: error };
+  }
   return response;
 };
 

@@ -2,6 +2,7 @@
 
 import { fetchInstance } from "@/utils/fetch";
 import { uploadToSignedURL } from "@/lib/admin/action";
+import { getApiError } from "@/utils/apiResult";
 
 export const updateEvent = async (eventId, eventData) => {
   let coverImageUrl = eventData.coverImage;
@@ -43,7 +44,27 @@ export const updateEvent = async (eventId, eventData) => {
   return response;
 };
 
+// Başarısız olursa fırlatmaz, { success: false, message } döndürür: üretimde server action'dan
+// fırlatılan hatanın mesajı istemciye ulaşmıyor. Çağıran taraf getApiError ile kontrol etmeli.
 export const updatePost = async (id, paperData) => {
+  try {
+    const response = await sendPostUpdate(id, paperData);
+    const error = getApiError(response, "Yazı kaydedilemedi. Lütfen tekrar deneyin.");
+    if (error) {
+      console.error(`updatePost ${id} başarısız:`, error);
+      return { success: false, message: error };
+    }
+    return response;
+  } catch (error) {
+    console.error(`updatePost ${id} hata:`, error);
+    return {
+      success: false,
+      message: error?.message || "Yazı kaydedilemedi. Lütfen tekrar deneyin.",
+    };
+  }
+};
+
+const sendPostUpdate = async (id, paperData) => {
   let coverImageUrl = paperData.coverImage;
 
   // Eğer featuredImage bir File ise S3'e yükle
